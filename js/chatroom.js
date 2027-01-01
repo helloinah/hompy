@@ -293,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     return; // Skip this message as it's already in the DOM
                 }
                     const now = new Date(msg.timestamp); // Apps Script에서 받은 타임스탬프 사용
-                    const currentDate = now.toISOString().split('T')[0]; // 'YYYY-MM-DD' 형식의 날짜
+                    const currentDate = now.toDateString(); // 날짜 비교용 (UTC가 아닌 현지 날짜 기준)
                     const currentTime = now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); // 'HH:MM' 형식의 시간
 
                     // 날짜가 변경되면 날짜 구분선 표시
