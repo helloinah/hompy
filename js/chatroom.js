@@ -317,7 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     messageElement.innerHTML = `
                     <span class="timestamp">${currentTime}</span>
                     <strong class="${msgColorClass}">${escapeHTML(msg.username || '')}
-                        ${(msg.age || msg.location) ? `(<span class="age-display">${(msg.age || '')}</span>/<span class="location-display">${escapeHTML(msg.location || '')}</span>)` : ''}
+                        ${(msg.age || msg.location) ? `(<span class="age-display">${escapeHTML(String(msg.age || ''))}</span>/<span class="location-display">${escapeHTML(msg.location || '')}</span>)` : ''}
                     :</strong> ${escapeHTML(msg.message || '')} `;
                     messagesDisplay.appendChild(messageElement);
                     displayedMessageIds.add(messageUniqueId);
