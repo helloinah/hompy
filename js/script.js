@@ -32,6 +32,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let sharedPostRowIndex = null; // URL에서 공유된 게시물 인덱스 (초기에는 null)
     let allAvailablePosts = []; // Apps Script에서 가져온 모든 게시물 데이터
     let currentSearchQuery = ''; // 현재 검색어
+    let postsRequest = null; // 진행 중인 게시물 요청 (중복 요청 방지)
+    let postsLoadFailed = false; // 게시물을 불러오지 못했는지 여부
 
     /**
      * Google Apps Script에서 모든 게시물을 가져옵니다.
@@ -45,6 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
             loadingOverlay.style.display = 'block';
         }
         loadingPosts = true; // 로딩 중 플래그 설정
+        postsLoadFailed = false;
 
         try {
             // Apps Script에서 모든 게시물을 가져오는 요청을 보냅니다.
@@ -56,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Apps Script에서 오류 응답이 왔을 경우 처리
             if (result.success === false) {
                 console.error("Error from Apps Script (getPosts):", result.error);
-                postList.innerHTML = '<li>Error loading posts. Please try again later.</li>';
+                postsLoadFailed = true;
                 return []; // 빈 배열 반환
             }
 
@@ -72,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         catch (error) {
             console.error('에러...', error);
-            postList.innerHTML = '<li>에러...이게 왜이러지...</li>';
+            postsLoadFailed = true;
             return []; // 오류 발생 시 빈 배열 반환
         } finally {
             // 로딩이 완료되면 스피너와 오버레이를 숨깁니다.
@@ -92,6 +95,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (allAvailablePosts.length > 0) {
             return; // 이미 로드된 게시물이 있으면 다시 로드하지 않습니다.
         }
+        // 이미 불러오는 중이면 새로 요청하지 않고 같은 요청을 기다립니다.
+        if (!postsRequest) {
+            postsRequest = loadPostsFromCacheOrNetwork().finally(() => {
+                postsRequest = null;
+            });
+        }
+        await postsRequest;
+    }
+
+    /**
+     * 캐시가 유효하면 캐시에서, 아니면 Apps Script에서 게시물을 가져옵니다.
+     */
+    async function loadPostsFromCacheOrNetwork() {
 
         const cachedData = localStorage.getItem(CACHE_KEY_POSTS); // 캐시된 데이터 가져오기
         const cachedTimestamp = localStorage.getItem(CACHE_TIMESTAMP_KEY); // 캐시 타임스탬프 가져오기
@@ -184,6 +200,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         await ensureAllPostsLoaded(); // 모든 게시물 데이터가 로드되었는지 확인
 
+        // 게시물을 불러오지 못했으면 '검색 결과 없음' 대신 에러를 표시합니다.
+        if (postsLoadFailed) {
+            postList.innerHTML = '<li>에러...이게 왜이러지...</li>';
+            allPostsLoaded = true;
+            updateLoadMoreButton();
+            return;
+        }
+
         const filteredAndSortedPosts = getFilteredAndSortedPosts(); // 필터링 및 정렬된 게시물 가져오기
 
         const totalPostsForCurrentView = filteredAndSortedPosts.length; // 현재 조건에 맞는 총 게시물 수
@@ -199,18 +223,21 @@ document.addEventListener('DOMContentLoaded', () => {
             return; // 함수 종료
         }
 
-        // 현재 페이지에 표시할 게시물들을 슬라이싱하여 가져옵니다.
+        // 공유된 게시물이 뒤쪽 페이지에 있으면 그 게시물이 보일 때까지 한 번에 표시합니다.
+        const isFirstPage = currentPage === 0;
+        let lastPage = currentPage; // 이번에 표시할 마지막 페이지 번호
+        if (isFirstPage && sharedPostRowIndex !== null) {
+            const sharedIndex = filteredAndSortedPosts.findIndex(post => post.rowIndex === sharedPostRowIndex);
+            if (sharedIndex !== -1) lastPage = Math.floor(sharedIndex / postsPerPage);
+        }
+
+        // 표시할 게시물들을 슬라이싱하여 가져옵니다.
         const postsToRender = filteredAndSortedPosts.slice(
             currentPage * postsPerPage,
-            (currentPage * postsPerPage) + postsPerPage
+            (lastPage + 1) * postsPerPage
         );
 
-        // 표시할 게시물이 없고 첫 페이지인 경우
-        if (postsToRender.length === 0 && currentPage === 0) {
-            postList.innerHTML = '<div class="post-list-item">No posts found matching your criteria.</div>';
-            allPostsLoaded = true;
-            setInitialContentAndHighlight([], sharedPostRowIndex);
-        } else if ((currentPage * postsPerPage) + postsPerPage >= totalPostsForCurrentView) {
+        if ((lastPage + 1) * postsPerPage >= totalPostsForCurrentView) {
             // 다음 페이지에 더 이상 게시물이 없으면 모든 게시물이 로드된 것으로 간주
             allPostsLoaded = true;
         }
@@ -222,11 +249,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // 첫 페이지 로드 시 초기 콘텐츠 및 공유된 게시물 강조를 설정합니다.
-        if (currentPage === 0) {
+        if (isFirstPage) {
             setInitialContentAndHighlight(filteredAndSortedPosts, sharedPostRowIndex);
+            sharedPostRowIndex = null; // 공유 링크는 처음 한 번만 적용 (필터를 바꿔도 보던 글 유지)
         }
 
-        currentPage++; // 다음 페이지를 위해 현재 페이지 번호 증가
+        currentPage = lastPage + 1; // 다음 페이지를 위해 현재 페이지 번호 증가
         updateLoadMoreButton(); // '더보기' 버튼 상태 업데이트
     }
 
