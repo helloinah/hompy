@@ -61,9 +61,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setInitialPanelSizes(); // 페이지 로드 시 초기 패널 크기 설정
 
+    let activePanel = 'initial'; // 모바일에서 확장된 패널: 'initial'(반반), 'left', 'right'
+    let lastWindowWidth = window.innerWidth; // 화면 너비가 실제로 바뀌었는지 확인하는 용도
+
     // --- 모바일 전용 패널 확장/축소 기능 (클릭 & 스크롤) ---
     if (isMobile) {
-        let activePanel = 'initial'; // 'initial', 'left', 'right'
+        let userTouchedList = false; // 목록을 사용자가 직접 움직였는지 여부
 
         /**
          * 모바일에서 특정 패널을 확장하고 다른 패널을 축소합니다.
@@ -82,7 +85,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 이 함수를 외부(postInteractions.js)에서 호출할 수 있도록 export 합니다.
         // 게시물 클릭 시 오른쪽 패널을 확장하는 데 사용됩니다.
-        window.adjustRightPanelForMobile = () => adjustMobilePanel('right');
+        window.adjustRightPanelForMobile = () => {
+            userTouchedList = false; // 이후의 자동 스크롤(선택한 게시물로 이동)은 무시
+            activePanel = 'initial'; // 손으로 크기를 바꿔 둔 뒤에도 항상 다시 확장
+            adjustMobilePanel('right');
+        };
+
+        // 사용자가 목록을 직접 만졌을 때만 목록을 확장하기 위한 표시
+        ['pointerdown', 'touchmove', 'wheel'].forEach(type => {
+            leftPanel.addEventListener(type, () => { userTouchedList = true; }, { passive: true });
+        });
 
 
         // 스크롤 이벤트 리스너를 위한 debounce 함수
@@ -98,6 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 왼쪽 패널 스크롤 시
         leftPanel.addEventListener('scroll', debounce(() => {
+            if (!userTouchedList) return; // 자동 스크롤이면 크기를 바꾸지 않습니다.
             if (leftPanel.scrollTop > 0 || leftPanel.scrollHeight > leftPanel.clientHeight) {
                 // 스크롤이 발생했거나 스크롤 가능하면 왼쪽 패널 확장
                 adjustMobilePanel('left');
@@ -214,6 +227,10 @@ document.addEventListener('DOMContentLoaded', () => {
         clearTimeout(window.resizeTimeout); // 기존 타이머 클리어
         // 100ms 후에 초기 패널 크기를 다시 설정합니다. (잦은 리사이즈 이벤트에 대한 성능 최적화)
         window.resizeTimeout = setTimeout(() => {
+            // 모바일에서는 주소창이나 키보드 때문에 높이만 바뀌면 패널 크기를 유지합니다.
+            if (isMobile && window.innerWidth === lastWindowWidth) return;
+            lastWindowWidth = window.innerWidth;
+            activePanel = 'initial';
             setInitialPanelSizes();
         }, 100);
     });
@@ -221,6 +238,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // START: Add iframe content change resize logic here
     // iframe의 contentFrame에 load 이벤트 리스너 추가
     contentFrame.onload = function() {
+        // 모바일 패널 크기는 게시물을 누르거나 공유 링크로 들어왔을 때만 바꿉니다.
+        if (isMobile) return;
+
         try {
             // contentWindow.document가 접근 가능한지 확인 (동일 출처 정책 준수)
             if (contentFrame.contentWindow && contentFrame.contentWindow.document) {
@@ -230,14 +250,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 // rightPanel의 높이를 iframe 콘텐츠 높이에 맞게 설정합니다.
                 // 픽셀 값에 직접 적용하고, 필요에 따라 vh 또는 다른 단위를 고려할 수 있습니다.
                 rightPanel.style.height = `${contentHeight}px`;
-
-                // 모바일 환경이고 contentFrame의 부모가 rightPanel인 경우,
-                // rightPanel을 확장하는 로직을 추가할 수 있습니다.
-                // 이는 '게시물 클릭 시 오른쪽 패널 확장'과 유사한 동작을 제공합니다.
-                if (isMobile && typeof window.adjustRightPanelForMobile === 'function') {
-                    window.adjustRightPanelForMobile();
-                }
-
             }
         } catch (e) {
             console.warn("Error accessing iframe content (likely due to Same-Origin Policy or content not fully loaded):", e);
