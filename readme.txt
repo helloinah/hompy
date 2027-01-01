@@ -106,7 +106,7 @@ GitHub Pages는 GitHub 저장소를 웹사이트로 게시하는 무료 호스�
 
 ---
 
-Docs, Slide, Spreadsheet 등을 가져올 땐 공유설정을 확인하고 꼭!!!! 웹에 게시를 하시오. 
+Docs, Slide, Spreadsheet 등을 가져올 땐 공유설정을 확인하고 꼭!!!! 웹에 게시를 하시오. ㅇㅇ
 
 
 ---
