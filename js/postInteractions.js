@@ -178,7 +178,9 @@ export function createPostElement(postData) {
         } else { 
             // 업데이트 실패 시 UI를 원래대로 되돌립니다.
             likeButton.classList.toggle('liked');
-            saveLikedPostsToStorage(getLikedPostsFromStorage().filter(id => id !== postData.rowIndex));
+            const restoredPosts = getLikedPostsFromStorage().filter(id => id !== postData.rowIndex);
+            if (!isLiked) restoredPosts.push(postData.rowIndex); // 좋아요 취소가 실패했으면 기록도 되살림
+            saveLikedPostsToStorage(restoredPosts);
         }
     });
 
